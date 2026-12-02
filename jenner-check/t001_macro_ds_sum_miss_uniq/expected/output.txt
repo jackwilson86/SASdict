@@ -1,0 +1,46 @@
+                                                   The Jenner System             17:12 Wednesday, December 2, 2026     1
+
+
+
+VARNUM    VAR_NAME                                                                            VARTYPE      length
+
+    .                                                                                                           .
+    .     work.demo                                                                                             .
+    1     id                                                                                   Num              8
+    2     grp                                                                                  Char             8
+    3     score                                                                                Num              8
+    4     visit_dt                                                                             Num              8
+
+
+
+format
+
+
+
+
+
+
+DATE
+
+
+
+LABEL
+
+
+
+
+
+
+
+
+                                      not
+Missing_    Missing_    notNull_     Null_     notNull_
+  count      percent      count     percent     unique
+
+       .        .              .        .             .
+       .        .              .        .             .
+       0       0.00            7     100.00           7
+       0       0.00            7     100.00           3
+       2      28.57            5      71.43           4
+       1      14.29            6      85.71           6
+

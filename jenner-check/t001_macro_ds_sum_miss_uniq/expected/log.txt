@@ -1,0 +1,1019 @@
+1          options obs=100; /* cap input rows for the captured run */
+NOTE: Option OBS changed to 100.
+2
+3
+4
+5          /*_____________________________  PROGRAM INFO  _________________________________
+6
+7
+8          Copyright [2022] Ming Zou, RepTik Analytics Solution, https://www.reptik.swiss
+9
+10         Licensed under the Apache License, Version 2.0 (the "License");
+11         you may not use this file except in compliance with the License.
+12         You may obtain a copy of the License at
+13
+14             http://www.apache.org/licenses/LICENSE-2.0
+15
+16         Unless required by applicable law or agreed to in writing, software
+17         distributed under the License is distributed on an "AS IS" BASIS,
+18         WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+19         See the License for the specific language governing permissions and
+20         limitations under the License.
+21
+22
+23
+24           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+25
+26
+27         I. ===== Purposes: ===== function /limitation /assumption /To-do
+28           * Create SAS data dictionary for one or more or all datasets in a specific SAS dataset library.
+29           * The generated Excel data dictionary contains rich summary information on
+30             - All Datasets: e.g. number of variables, records, and unique keys. (default if >1 dataset)
+31             - All Variables: e.g. length, format, N(%) of missing /non-null /unique values. (default)
+32             - Optional: first 15 obs, and basic statistics (Min, P1, P25, Median, P75, P99, Max, Mean, Mode) of numeric variables.
+33             - Optional: frequencies - N(%) - for each unique values of all variables.
+34             - Optional: remove the display of unique values for specific variables.
+35             - Optional: create a separate Excel data dictionary for each dataset.
+36
+37           * Example Use Cases:
+38             - Explore a new set of data tables that you work for first time, get overview of tables, variables, unique values, statistics, etc.
+39             - Generate table/variable/value overviews on a project specific datacut, substantially boost your analyses speeds!
+40             - Produce a catalog of information (so called "data dictionary") on a specific set of data tables, for other people to use, e.g. periodic deliveries.
+41
+42           * Note 1: The program can be used in both Windows and Unix environment. Built with SAS 9.4.
+43           * Note 2: There're 5 macros in this file, where %SAS_Data_Dict() is the main macro and the others are supportive.
+44
+45
+46         II. ===== Inputs: ===== path /dataset /parameter /note
+47           * Required parameters for general output:
+48           + dsLib: target SAS dataset library, required.
+49           + dsList: dataset name(s) for creating the data dictionary, the name sequence is kept. Use %str() for null to get whole library.
+50           + dirOUP: data dictionary file output path, required (remove ending "/" or "\").
+51
+52           * Optional parameters for general output:
+53           + tagOUP: a string tag added at the end of the output file names, can be null.
+54           + keyList: list of linking keys across different datasets, count unique values for each key, can be null.
+55
+56           * Optional parameters for variable frequency output:
+57           + doValFreq: do frequency table for each unique value of all variables and all datasets, 1=Yes(default), 0=No.
+58           + oneDict: in the case of >1 datasets, output all data dict content to one single Excel file, 1=single(default), 0=multiple files.
+59           + oneShtFreq: output all variable frequency tables to only one Excel sheet, 1=Yes(default), 0=No (one sheet per var, only when oneDict=0).
+60           + varStrRmv: exclude frequency tables of varibles with specified strings list, delimete "|", can be null.
+61
+62           * Note: very limited parameter checking statements were implemented.
+63           * Example calls:
+64             %SAS_Data_Dict(WORK, ds_Test, C:\output );
+65             %SAS_Data_Dict(WORK, %str(), C:\output, yyyy-mm-dd, key1 key2, oneDict=0, oneShtFreq=0 );
+66
+67
+68         III. ===== Outputs: ===== path /dataset,file,value,print,log /note
+69           * In the case of >1 datasets,
+70             1. Default output: one summary Excel report for all datasets on,
+71             a) all dataset overview, like dataset name, number of variables, number of records, and number of unique keys.
+72             b) all variable overview, like variable name, length, format, N(%) for missings /non-null /unique values.
+73             c) all variable sample records (first 15 obs), and basic statistics for num var (Min, P1, P25, Median, P75, P99, Max, Mean, Mode).
+74
+75             2. Optional output: individual detailed Excel reports for each dataset on,
+76             a) all variable overview, same as 1-b above.
+77             b) all variable sample records and basic statistics, same as 1-c above.
+78             c) all variable unique values: N(%) for each unique values of the same variable.
+79
+80           * In the case of only 1 dataset,
+81             Default output: one detailed Excel report for the dataset on,
+82             a) all variable overview, same as 1-b above.
+83             b) all variable sample records and basic statistics, same as 1-c above.
+84             c) all variable unique values: N(%) for each unique values of the same variable.
+85
+86           * Note 1: If oneShtFreq=1, all lengthy Char variables will be trimmed down to first 255 char for export/display.
+87
+88           * Note 2: If oneShtFreq=1 and doValFreq=1, for var with <=400 unique values, all unique
+89             values will be displayed. For var with >400 unique values, only 240 random values,
+90             40 small values, 40 big values, 40 small counts, and 40 big counts will be displayed. An 'x' is
+91             labeled in the 'Var_NAME' column value after the var position num, e.g. '1x_PatientID', '2x_EventDate'.
+92
+93           * Note 3: If oneShtFreq=0 and doValFreq=1, for var with <=2,000 unique values, all unique values will
+94             be displayed on its own worksheet. For var with >2,000 unique values, only 1200 random values,
+95             200 small values, 200 big values, 200 small counts, and 200 big counts will be displayed. An 'x' is
+96             labeled on the variable frequency sheet name after the var position num, e.g. '1x_PatientID', '2x_EventDate'.
+97
+98
+99         IV. ===== History: ===== yyyy-mm-dd, v#.##, Author Name: Description
+100          * 2022-10-17, v1.01, Ming Zou: new build + test performance
+101          * 2022-11-25, v2.01, Ming Zou: add "oneDict" option to output all var freq info (one sheet per dataset)
+102                                  and all overview info to one single data dictionary Excel file.
+103          * 2023-02-02, v2.10, Ming Zou: allow count of multiple linking keys across different datasets.
+104
+105
+106
+107        /*______________________________________________________________________________*/
+108
+109
+110
+111
+112
+113
+114
+115
+116
+117
+118
+119        /*~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+120            MACRO _1_  %SAS_Data_Dict
+121         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~*/
+122
+123
+124        %macro SAS_Data_Dict( dsLib, dsList, dirOUP, tagOUP, keyList, doValFreq=1, oneDict=1, oneShtFreq=1, varStrRmv= );
+125
+126        	%local num listmem kyI kymem lst_cnt var_cnt obs_cnt key_cnt doStat dsShtNM time_st time_ed;
+127        	%let time_st=%sysfunc( datetime(), E8601DT.);
+128            %put ----------- Start Timestamp: &time_st. -----------;
+129
+130            %let dirOUP = %sysfunc( translate( %quote(&dirOUP.),'/','\')); /* win path "\" -> unix path "/" */
+131
+132        	%let lst_cnt= %sysfunc(countw(&dsList.));
+133        	%if &lst_cnt.=0 %then %do; /* do it for the whole library if no specific ds listed */
+134                %if %upcase(&dsLib.)=WORK %then %put WARNING: ------------ ALL DATASETS in WORK library will be selected. ---------------;;
+135        		proc sql noprint ;
+136        			select distinct memName into :dsList separated by '  ' from sashelp.vmember
+137        			where libname = "%upcase(&dsLib.)" and %upcase(%trim(memtype)) = "DATA"; /*and memname like "F_%" , tXL RAW tRW, capital letters!! */
+138        		quit;
+139        		%let lst_cnt= %sysfunc(countw(&dsList.));
+140        	%end;
+141
+142        	%if &lst_cnt.=1 %then %do;
+143                %let doValFreq=1; /* if only 1 ds, then default to create "Content_xxx" file, with %ds_var_freq table */
+144                %let oneDict=0;
+145            %end;
+146            %if &oneDict.>0 %then %let oneShtFreq=1;
+147
+148        	%put --------------- Data Dictionary for SAS Library (&dsLib.), with &lst_cnt. Datasets ------------------;
+149        	%put ----------------- &dsList. --------------------;
+150
+151        	%if &lst_cnt.>1 %then %do;
+152            /* if handling >1 dataset, create dataset and variable overview placeholder worksheets. */
+153        		%ds_del( deldsn= &dsLib._tabALL  &dsLib._varALL);
+154        		data &dsLib._tabALL; format TABLE $8. TABLE_NAME $80. VAR_COUNT best4. OBS_COUNT 8. ; run;
+155        		data &dsLib._varALL;
+156        			format TABLE $8. POS best4. VAR_NAME $80. TYPE $5. LEN 8. FORMAT $15. LABEL $256.
+157        				Missing_count 8. Missing_percent 6.2 notNull_count 8. notNull_percent 6.2 notNull_unique 8. ;
+158        		run;
+159        		/* Create place holder worksheet */
+160        		proc export data=&dsLib._tabALL outfile="&dirOUP./SAS_Data_Dictionary_&dsLib._&tagOUP..xlsx"
+161        			dbms=xlsx replace; sheet="TABLE_ALL"; run;
+162        		proc export data=&dsLib._varALL outfile="&dirOUP./SAS_Data_Dictionary_&dsLib._&tagOUP..xlsx"
+163        			dbms=xlsx replace; sheet="VARIABLE_ALL"; run;
+164        	%end;
+165
+166        	%let num=1;
+167        	%let listmem=%upcase( %scan(&dsList.,&num.) ); /* delimiter: ,,%str( ) */
+168        	%do %while(&listmem. ne) ;
+169            /* For each ds, get summary table, 15obs + stat table, and var freq table.  ..ne %str( ) */
+170        		%put ------------ Dictionary DS &num.:  &dsLib..&listmem. ---------------;
+171        		%ds_del( deldsn= ds_view ds_ms_uq ds_15obs ds_stat s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 );
+172        		%ds_sum_miss_uniq( &dsLib..&listmem., ds_ms_uq);
+173
+174        		data ds_ms_uq; set ds_ms_uq;
+175                    rename varnum=POS VARtype=TYPE Length=LEN;
+176                    if ^missing(varnum) then TABLE="#&num.";
+177                run;
+178                %let doStat=.;
+179        		proc sql noprint;
+180        			select max(POS) into :var_cnt from ds_ms_uq;
+181        			select 1 into :doStat from ds_ms_uq where type = 'Num' ;
+182        			select count(*) into :obs_cnt from &dsLib..&listmem.;
+183        		quit;
+184
+185                data ds_view; format TABLE $8. TABLE_NAME $80. VAR_COUNT best4. OBS_COUNT 8. ;
+186                    TABLE = "#&num."; TABLE_NAME = "&listmem."; VAR_COUNT=&var_cnt.; OBS_COUNT=&obs_cnt.;
+187                run;
+188
+189        		%if %length( &keyList.)>1 %then %do;
+190                    /* Add unique counts of each key ID */
+191                    %let kyI=1;
+192                    %let kymem=%scan(&keyList.,&kyI.) ; /* delimiter: ,,%str( ) */
+193                    %do %while(&kymem. ne) ;
+194                        %ds_del( deldsn= m_1keyN);
+195                        %if %var_exist(&dsLib..&listmem.,&kymem.) %then %do;
+196                            proc sql noprint;
+197                                create table m_1keyN as
+198                                select count(unique &kymem.) as &kymem._COUNT from &dsLib..&listmem.;
+199                            quit;
+200
+201                            data ds_view; merge ds_view m_1keyN; run;
+202                        %end;
+203
+204                        %let kyI=%eval(&kyI. +1 ) ;
+205                        %let kymem=%scan(&keyList., &kyI.) ;
+206                    %end;
+207                %end;
+208
+209        		data ds_15obs; length _STAT_ $10.;
+210                    set &dsLib..&listmem.(obs=15) end=last; _STAT_=cat("_",_N_,"_"); output;
+211        			if last then do; call missing(of _all_); output; end; /* add blank row at the end */
+212        		run;
+213
+214        		%if &doStat.>0 %then %do;
+215                    proc means data=&dsLib..&listmem. noprint ;
+216                        output out=s1(drop= _type_  _freq_) min=;
+217                        output out=s2(drop= _type_  _freq_) p1=;
+218                        output out=s3(drop= _type_  _freq_) p25=;
+219                        output out=s4(drop= _type_  _freq_) median=;
+220                        output out=s5(drop= _type_  _freq_) p75=;
+221                        output out=s6(drop= _type_  _freq_) p99=;
+222                        output out=s7(drop= _type_  _freq_) max=;
+223                        output out=s8(drop= _type_  _freq_) mean=;
+224                        output out=s9(drop= _type_  _freq_) mode=;
+225                        /* N, Nmiss: Char vars not calculated in this procedure */
+226                    run;
+227
+228                    data ds_stat; length _STAT_ $10.;
+229                        set s1(in=a) s2(in=b) s3(in=c) s4(in=d) s5(in=e) s6(in=f) s7(in=g) s8(in=h) s9(in=i) ;
+230                        if a then do; _STAT_ = "MIN";    output; end;
+231                        if b then do; _STAT_ = "P1";     output; end;
+232                        if c then do; _STAT_ = "P25";    output; end;
+233                        if d then do; _STAT_ = "MEDIAN"; output; end;
+234                        if e then do; _STAT_ = "P75";    output; end;
+235                        if f then do; _STAT_ = "P99";    output; end;
+236                        if g then do; _STAT_ = "MAX";    output; call missing(of _all_); output; /* insert blank row */  end;
+237                        if h then do; _STAT_ = "MEAN";   output; end;
+238                        if i then do; _STAT_ = "MODE";   output; end;
+239                    run;
+240
+241                    data ds_15obs; set ds_15obs ds_stat ; run;
+242        		%end;
+243
+244                data s10; length VAR_TYPE N_NotNULL N_MISSING $12. ;
+245                  set ds_ms_uq(keep=VAR_name type Missing_count notNull_count);
+246                  drop Missing_count notNull_count type;
+247                  VAR_TYPE = type; N_notNull = put(notNull_count,8.); N_missing = put(Missing_count,8.);
+248                  if ^missing(type);
+249                run;
+250                proc transpose data=s10 out=s11(rename=(_Name_=_STAT_ ) /*drop=type*/ ) ; id VAR_name; var VAR_TYPE N_notNull N_missing ; run;
+251
+252        		%if &doValFreq.>0 and &oneDict.<1 %then %do;
+253        		/* for each dataset, create a separated xlsx "Content_xxx" file --> then list unique values for each VAR in separated worksheet */
+254
+255        			goptions reset=all; /* graphics options, always do this */
+256        			ods excel file="&dirOUP./Contents_&dsLib._&listmem._&tagOUP..xlsx"
+257                        options(sheet_name="Overview" sheet_interval="table" embedded_titles='no' embedded_footnotes='no' )
+258                        style=Minimal; /* Note: ods excel will overwrite existing file  */
+259                    options sysprintfont=("Courier New" 10);
+260
+261        			proc print data=ds_ms_uq(drop=TABLE) noobs style(header)={background=lightgrey font_weight=bold} ; run;
+262
+263        			ods excel options(sheet_name="15obs_Stat" sheet_interval="none" );
+264        			proc print data=s11 noobs style(header)={background=lightgrey font_weight=bold} ; run; /* s11 dataset can be print only with ods output, so that on the same sheet of ds_15obs dataset */
+265        			proc print data=ds_15obs noobs style(header)={background=lightgrey font_weight=bold} ; run; /* print with formats & labels of the values, 15obs + stat  */
+266
+267                    /* Note: proc print will truncate all Char var longer than 102$, for display. */
+268        			ods results off;
+269        			ods excel close;
+270        			ods results on;
+271
+272                    options sysprintfont=("Courier New" 10); /* double confirm */
+273                    %ds_var_freq( &dsLib..&listmem., &dirOUP./Contents_&dsLib._&listmem._&tagOUP..xlsx, oneShtFreq=&oneShtFreq., oneShtNM=All_var_freq, varStrRmv=&varStrRmv.);
+274        		%end;
+275
+276
+277        		/* Pool contents of each ds table, make "data dictionary" in one big table */
+278        		%if &lst_cnt.>1 %then %do;
+279        			data &dsLib._tabALL; set &dsLib._tabALL  ds_view; run;
+280        			data &dsLib._varALL; set &dsLib._varALL  ds_ms_uq;
+281        				if var_name="&dsLib..&listmem." then var_name="#&num. -- &listmem.";
+282        			run;
+283        			%let dsShtNM=#&num._&listmem.;
+284                    %if %length(&dsShtNM.)>30 %then %let dsShtNM = %qsubstr(&dsShtNM.,1,30);
+285        			proc export data=ds_15obs outfile="&dirOUP./SAS_Data_Dictionary_&dsLib._&tagOUP..xlsx"
+286        				dbms=xlsx replace; sheet="&dsShtNM."; run; /* one sheet for each ds, 15obs + Stat. */
+287                    %if &doValFreq.>0 and &oneShtFreq.>0 and &oneDict.>0 %then %do; /* if do oneShtFreq for >1 ds, then output freq to the same Excel file. */
+288                        %ds_var_freq( &dsLib..&listmem., &dirOUP./SAS_Data_Dictionary_&dsLib._&tagOUP..xlsx, oneShtFreq=1, oneShtNM=#&num._freq, varStrRmv=&varStrRmv.);
+289                    %end;
+290        		%end;
+291
+292        		%let num=%eval(&num. +1 ) ;
+293        		%let listmem=%upcase( %scan(&dsList., &num.) );
+294        	%end;
+295
+296        	%if &lst_cnt.>1 %then %do;
+297        		proc export data=&dsLib._tabALL outfile="&dirOUP./SAS_Data_Dictionary_&dsLib._&tagOUP..xlsx"
+298        			dbms=xlsx replace; sheet="TABLE_ALL"; run; /* fill placeholder */
+299        		proc export data=&dsLib._varALL outfile="&dirOUP./SAS_Data_Dictionary_&dsLib._&tagOUP..xlsx"
+300        			dbms=xlsx replace; sheet="VARIABLE_ALL"; run; /* fill placeholder */
+301        	%end;
+302
+303        	%let time_ed=%sysfunc( datetime(), E8601DT.);
+304            %put ----------- End Timestamp: &time_ed. -----------;
+305            data _null_;
+306                st="&time_st."dt; ed="&time_ed."dt; d=intck('dtday',st,ed,'continuous'); t=ed-st;
+307                put '**********************************************************************';
+308                put '.       --- Timestamp elapsed by:  ' d ' days  ' t tod. '  --- ';
+309                put '**********************************************************************';
+310            run;
+311
+312
+313        %mend SAS_Data_Dict;
+314
+315
+316
+317
+318
+319
+320
+321
+322
+323
+324
+325        /*~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+326            MACRO _2_  %ds_sum_miss_uniq
+327         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~*/
+328
+329
+330        /*
+331        I. ===== Purposes: ===== function /limitation /assumption /To-do
+332          * Create a content summary table of the input dataset, with detailed variable info, like
+333            name, type, length, format, label, N(%) for missings, total and unique values, etc.
+334
+335        II. ===== Inputs: ===== path /dataset /parameter /note
+336          * dsINP: input dataset name, required.
+337          * dsOUP: output dataset name, required.
+338
+339        III. ===== Outputs: ===== path /dataset,file,value,print,log /note
+340          * Output a SAS dataset containing the summary information on the input dataset.
+341
+342        IV. ===== History: ===== yyyy-mm-dd, v#.##, Author Name, Description
+343        	* 2022-10-14, v1.01, Ming Zou: new build + test performance
+344
+345        */
+346
+347
+348        %macro ds_sum_miss_uniq(dsINP, dsOUP );
+349        	%local nvar nobs dsID nm_pos ln_pos I nm_val ln_val rc ;
+350        	%ds_del(deldsn= &dsOUP.	m_varlst m_stat_0 m_stat_1 m_stat_2 m_stat_3 m_stat_4 m_stat_5 m_stat_sum );
+351
+352        	options ibufsize=MAX ; /* for SQL table join: temporary index, max=32,767, default 0 (auto) */
+353
+354        	proc contents data=&dsINP. noprint
+355        		out=m_varlst(keep=name type length format label varnum rename=(name=VAR_NAME) );
+356        	run;
+357        	proc sort data=m_varlst ; by varnum; run;
+358        	proc sql noprint;
+359                select count(*) into:NVAR	from m_varlst;
+360                select count(*) into:NOBS	from &dsINP.;
+361            quit;
+362
+363        	data &dsOUP.;
+364        		format VARNUM best4. VAR_NAME $80. VARTYPE $5. LENGTH 8. FORMAT $15. LABEL $256.
+365        			Missing_count 8. Missing_percent 6.2 notNull_count 8. notNull_percent 6.2 notNull_unique 8. ;
+366        		VAR_NAME = ' '; output; VAR_NAME = "&dsINP."; output;
+367        	run;
+368
+369        	proc sql;
+370        		create table m_stat_1 as
+371        		select 'Missing_count  ' as stat_chk,
+372        			%let dsId=0; %let dsId = %Sysfunc( open(m_varlst));
+373        			%let nm_pos = %Sysfunc( varnum( &dsId.,VAR_name));
+374        			%let I=1;
+375        			%do %while (%Sysfunc(fetch(&dsId.)) = 0);
+376        				%let nm_val = %Sysfunc( getvarc(&dsId.,&nm_pos));
+377        				%if &I ne &NVAR %then %do;
+378        				coalesce(sum(missing(&nm_val.)),0) as &nm_val. ,
+379        				%end;
+380        				%else %do;
+381        				coalesce(sum(missing(&nm_val.)),0) as &nm_val.
+382        				%end;
+383        				%let I= %eval(&I + 1);
+384        			%end;
+385        			%let RC= %sysfunc( close(&dsId));
+386        		from &dsINP. ;
+387        	quit;
+388
+389        	proc sql;
+390        		create table m_stat_2 as
+391        		select 'Missing_percent' as stat_chk,
+392        			%let dsId=0; %let dsId = %Sysfunc( open(m_varlst));
+393        			%let nm_pos = %Sysfunc( varnum( &dsId.,VAR_name));
+394        			%let I=1;
+395        			%do %while (%Sysfunc(fetch(&dsId.)) = 0);
+396        				%let nm_val = %Sysfunc( getvarc(&dsId.,&nm_pos));
+397        				%if &I ne &NVAR %then %do;
+398        				coalesce(sum(missing(&nm_val.)),0)*100/&NOBS as &nm_val. ,
+399        				%end;
+400        				%else %do;
+401        				coalesce(sum(missing(&nm_val.)),0)*100/&NOBS as &nm_val.
+402        				%end;
+403        				%let I= %eval(&I + 1);
+404        			%end;
+405        			%let RC= %sysfunc( close(&dsId));
+406        		from &dsINP. ;
+407        	quit;
+408
+409        	proc sql;
+410        		create table m_stat_3 as
+411        		select 'notNull_count  ' as stat_chk,
+412        			%let dsId=0; %let dsId = %Sysfunc( open(m_varlst));
+413        			%let nm_pos = %Sysfunc( varnum( &dsId.,VAR_name));
+414        			%let I=1;
+415        			%do %while (%Sysfunc(fetch(&dsId.)) = 0);
+416        				%let nm_val = %Sysfunc( getvarc(&dsId.,&nm_pos));
+417        				%if &I ne &NVAR %then %do;
+418        				coalesce(count(&nm_val.),0) as &nm_val. ,
+419        				%end;
+420        				%else %do;
+421        				coalesce(count(&nm_val.),0) as &nm_val.
+422        				%end;
+423        				%let I= %eval(&I + 1);
+424        			%end;
+425        			%let RC= %sysfunc( close(&dsId));
+426        		from &dsINP. ;
+427        	quit;
+428
+429        	proc sql;
+430        		create table m_stat_4 as
+431        		select 'notNull_percent' as stat_chk,
+432        			%let dsId=0; %let dsId = %Sysfunc( open(m_varlst));
+433        			%let nm_pos = %Sysfunc( varnum( &dsId.,VAR_name));
+434        			%let I=1;
+435        			%do %while (%Sysfunc(fetch(&dsId.)) = 0);
+436        				%let nm_val = %Sysfunc( getvarc(&dsId.,&nm_pos));
+437        				%if &I ne &NVAR %then %do;
+438        				coalesce(count(&nm_val.),0)*100/&NOBS as &nm_val. ,
+439        				%end;
+440        				%else %do;
+441        				coalesce(count(&nm_val.),0)*100/&NOBS as &nm_val.
+442        				%end;
+443        				%let I= %eval(&I + 1);
+444        			%end;
+445        			%let RC= %sysfunc( close(&dsId));
+446        		from &dsINP. ;
+447        	quit;
+448
+449        	proc sql;
+450            /* this step will consume lots of memory if the variable is a long free text with many obs */
+451        		create table m_stat_5 as
+452        		select 'notNull_unique ' as stat_chk,
+453        			%let dsId=0; %let dsId = %Sysfunc( open(m_varlst));
+454        			%let nm_pos = %Sysfunc( varnum( &dsId.,VAR_NAME));
+455        			%let ln_pos = %Sysfunc( varnum( &dsId.,LENGTH)); /* check length before move on, to avoid memory overflow for temp index */
+456        			%let I=1;
+457        			%do %while (%Sysfunc(fetch(&dsId.)) = 0);
+458        				%let nm_val = %Sysfunc( getvarc(&dsId.,&nm_pos));
+459        				%let ln_val = %Sysfunc( getvarn(&dsId.,&ln_pos));
+460        				%if &ln_val lt 10000 %then %do; /* max length of a var is 32,767, take ~1/3 as threshold? */
+461                  %if &I ne &NVAR %then %do;
+462                  coalesce(count(distinct &nm_val.),0) as &nm_val. ,
+463                  %end;
+464                  %else %do;
+465                  coalesce(count(distinct &nm_val.),0) as &nm_val.
+466                  %end;
+467                %end;
+468                %else %do;
+469                  %put WARNING: ------------ Variable &dsINP..&nm_val. is too long, skipped!! ------------;
+470                  %if &I ne &NVAR %then %do;
+471                  . as &nm_val. ,
+472                  %end;
+473                  %else %do;
+474                  . as &nm_val.
+475                  %end;
+476                %end;
+477        				%let I= %eval(&I + 1);
+478        			%end;
+479        			%let RC= %sysfunc( close(&dsId));
+480        		from &dsINP. ;
+481        	quit;
+482
+483            data m_stat_0; set m_stat_1 m_stat_2 m_stat_3 m_stat_4 m_stat_5; run;
+484
+485
+486        	proc transpose data=m_stat_0 out=m_stat_sum(rename=(_Name_=VAR_NAME)) ; id stat_chk; run;
+487        	proc sort data=m_stat_sum; by var_name; run;
+488        	proc sort data=m_varlst; by var_name; run;
+489        	data m_stat_sum; merge m_stat_sum m_varlst; by var_name; drop type; format vartype $4.;
+490        		if type=1 then vartype='Num'; else if type=2 then vartype='Char'; run;
+491        	proc sort data=m_stat_sum; by varnum; run;
+492        	data &dsOUP.; set &dsOUP. m_stat_sum; run;
+493
+494        	options ibufsize=0 ; /* for SQL table join: temporary index, max=32,767(max length of a cell), default 0, */
+495
+496
+497        %mend ds_sum_miss_uniq;
+498
+499
+500
+501
+502
+503
+504
+505
+506        /*~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+507            MACRO _3_  %ds_var_freq
+508         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~*/
+509
+510
+511        /*
+512        I. ===== Purposes: ===== function /limitation /assumption /To-do
+513          * Calculate frequency (count & percent) of all unique values for each variable
+514            in the input dataset.
+515
+516        II. ===== Inputs: ===== path /dataset /parameter /note
+517          * dsINP: input dataset name, required.
+518          * xlOUP: output Excel file path + name, required.
+519          * oneShtFreq: output all variable frequency tables to only one Excel sheet, default: 0=No.
+520          * oneShtNM: name of the Excel sheet holding all frequency tables, required if oneShtFreq=1.
+521          * varStrRmv: Exclude frequency tables of varibles with specified strings list, delimete "|", can be null.
+522
+523        III. ===== Outputs: ===== path /dataset,file,value,print,log /note
+524          * Default: output frequency tables to an excel file, each variable with one worksheet.
+525          * Option 1: append all frequency tables in one worksheet (oneShtFreq=1).
+526          * Option 2: can exclude variables containing specific strings (varStrRmv="ABC|CDE|date").
+527
+528          * Note 1: If oneShtFreq=1, all lengthy Char variables will be trimmed down to first 255 char for export/display.
+529
+530          * Note 2: If oneShtFreq=1 and doValFreq=1, for var with <=400 unique values, all unique
+531            values will be displayed. For var with >400 unique values, only 240 random values,
+532            40 small values, 40 big values, 40 small counts, and 40 big counts will be displayed. An 'x' is
+533            labeled in the 'Var_NAME' column value after the var position num, e.g. '1x_PatientID', '2x_EventDate'.
+534
+535          * Note 3: If oneShtFreq=0 and doValFreq=1, for var with <=2,000 unique values, all unique values will
+536            be displayed on its own worksheet. For var with >2,000 unique values, only 1200 random values,
+537            200 small values, 200 big values, 200 small counts, and 200 big counts will be displayed. An 'x' is
+538            labeled on the variable frequency sheet name after the var position num, e.g. '1x_PatientID', '2x_EventDate'.
+539
+540        IV. ===== History: ===== yyyy-mm-dd, v#.##, Author Name, Description
+541        	* 2022-10-13, v1.01, Ming Zou: new build + test performance
+542
+543        */
+544
+545
+546        %macro ds_var_freq(dsINP, xlOUP, oneShtFreq=0, oneShtNM=, varStrRmv= );
+547         	%local varseq num listmem vType vPOS vLen vFmt obsN uni_obs varnm t5k uLim uRan uTop;
+548        	%ds_del( deldsn= vars var_sum );
+549
+550        	proc contents data = &dsINP. out = vars(keep = varnum name type length format )	noprint; run;
+551
+552        	proc sql noprint;
+553                select count(*) into :obsN from &dsINP.;
+554        		select name into :varseq separated by ' ' from vars
+555        			%if %length(&varStrRmv.)>1 %then %do; where NOT (PRXMATCH("~&varStrRmv.~i",NAME))  %end; /* NOT (PRXMATCH('~ABC|CDE|FBV~i',NAME)) */
+556                    order by varnum;
+557        	quit;
+558        	%put ------------- &dsINP. has &obsN. records, variable list: &varseq. ---------------;
+559
+560        	data var_sum; format Var_NAME $50. Val_SEQ 8. Date_VALUE date9. Num_VALUE 8. Char_VALUE_255 $255. COUNT 8. PERCENT 8. ; run;
+561        	%let num=1;
+562        	%let listmem=%scan(&varseq.,&num.) ; /* delimiter: &varseq.,&num.,%str( ) */
+563        	%do %while(&listmem. ne and &obsN.>0) ; /* ne %str( ) */
+564        		%ds_del( deldsn= var_fq var_nm );
+565        		%put ------------- freq &num.: &listmem. ----------------;
+566        		proc sql noprint;
+567                    select varnum into :vPos from vars where name="&listmem." ;
+568                    select length into :vLen from vars where name="&listmem." ;
+569                quit;
+570        		title "%upcase(&dsINP.) ---- frequency of &vPos._&listmem.";
+571        		%if &vLen.<10000 %then %do; /* potential memory issue for Var length*records, limit to 10k char */
+572
+573                    proc sql;
+574                      create table var_fq as
+575                      select &listmem., count(*) as COUNT, count(*)*100/&obsN. as PERCENT
+576                      from &dsINP. group by &listmem. ;
+577                    quit; /* care: empty var for all records */
+578
+579                %end; %else %do;
+580                    %put WARNING: ------------ Variable &dsINP..&listmem. is too long, skipped!! ------------;
+581                    data var_fq; format &listmem. $50. COUNT 8. PERCENT 8. ; run;
+582                %end;
+583
+584        			proc sql noprint; select count(*) into :uni_obs from var_fq ; quit; /* already sorted by var value, assending */
+585                %if &oneShtFreq.=1 %then %do;
+586                    /* When stacking all freq in one sheet, reduce 2000 'boring' rows to only 400. 1000->200? */
+587                    %let uLim=400; %let uRan=240; %let uTop=40;
+588                %end; %else %do;
+589                    %let uLim=2000; %let uRan=1200; %let uTop=200;
+590                %end;
+591
+592        		%if &uni_obs.>&uLim. %then %do; /* no need to show massive unique values, >1000, >2000, >5000 */
+593                    %ds_del( deldsn= vl_r1000 vl_s500 vl_b500 cn_s500 cn_b500 );
+594                    %put ----------- This var has &uni_obs. unique values, only &uRan. random values, &uTop. small values, &uTop. big values, &uTop. small counts, and &uTop. big counts were exported. ------------;
+595                    proc sql outobs=&uRan.; /* 500, 1000, 2000 random */
+596                        create table vl_r1000 as select * from var_fq order by ranuni(0);
+597                    quit;
+598
+599                    data vl_s500; set var_fq (obs=&uTop.); run; /* keep 100, 200, 500 obs */
+600
+601                    proc sort data=var_fq; by descending &listmem.; run;
+602                    data vl_b500; set var_fq (obs=&uTop.); run;
+603
+604                    proc sort data=var_fq; by count; run;
+605                    data cn_s500; set var_fq (obs=&uTop.); run;
+606
+607                    proc sort data=var_fq; by descending count; run;
+608                    data cn_b500; set var_fq (obs=&uTop.); run;
+609
+610                    data var_fq; set vl_r1000 vl_s500 vl_b500 cn_s500 cn_b500; run;
+611                    proc sort data=var_fq nodupkey ; by &listmem.; run;
+612                    %let t5k=x;
+613                %end;  %else %let t5k=;
+614
+615                %if &oneShtFreq.=1 %then %do;
+616                    proc sql noprint;
+617                        select type into :vType  from vars where name="&listmem." ;
+618                        select upper(format) into :vFmt  from vars where name="&listmem." ;
+619                    quit;
+620                    data var_nm; length Var_NAME $50. ; Var_Name=' '; output; /* Var_Name="%cmpres(&vPos.)&t5k._&listmem." */ Var_Name=' '; output; run;
+621                    data var_fq; set var_fq; format Var_NAME $50. Val_SEQ 8.; Var_Name="%cmpres(&vPos.)&t5k._&listmem."; Val_SEQ=_N_; run;
+622                    %if &vType.=1 %then %do;   /* type: 1 Num, 2 Char*/
+623                        %if %index(&vFmt.,DATE)>0 or %index(&vFmt.,YY)>0 %then %do; /* date format */
+624                            data var_sum; set var_sum var_nm var_fq(rename=(&listmem.=Date_value ) ); run;
+625                        %end; %else %do;
+626                            data var_sum; set var_sum var_nm var_fq(rename=(&listmem.=Num_value ) ); run;
+627                        %end;
+628                    %end;
+629                    %else %if &vType.=2 %then %do;
+630                        data var_sum; set var_sum var_nm var_fq(rename=(&listmem.=Char_value_255 ) ); run;
+631                    %end;
+632                %end;
+633
+634                %else %if %length(&xlOUP.)>1 %then %do;
+635                    %let varnm=%cmpres(&vPos.)&t5k._&listmem.;
+636                    %if %length(&varnm.)>30 %then %do;
+637                        %let varnm = %qsubstr(&varnm.,1,30); /* excel sheet name max 31 char */
+638                        %put ----------- sheet name > 30 char, trimmed = &varnm. ------------;
+639                    %end;
+640                    proc export data=var_fq outfile="&xlOUP." dbms=xlsx replace; sheet="&varnm."; run;
+641                %end; /* export only formatted values (e.g. date), or raw value without label (e.g. 1, label = "Female" ) */
+642        		title;
+643        		%let num=%eval(&num. + 1 ) ;
+644        		%let listmem=%scan(&varseq., &num.) ;
+645        	%end;
+646
+647        	%if &oneShtFreq.=1 and %length(&xlOUP.)>1 %then %do;
+648        		%if %length(&oneShtNM.)<1 %then %do; %let num=%eval(&num. - 1 ); %let oneShtNM=freq_&dsINP.; %end;
+649        		%if %length(&oneShtNM.)>30 %then %let oneShtNM = %qsubstr(&oneShtNM.,1,30);
+650        		proc export data=var_sum outfile="&xlOUP." dbms=xlsx replace; sheet="&oneShtNM."; run;
+651        	%end;
+652
+653        %mend ds_var_freq;
+654
+655
+656
+657
+658
+659
+660
+661
+662
+663        /*~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+664            MACRO _4_  %var_exist
+665         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~*/
+666
+667        /*
+668        I. ===== Purposes: ===== function /limitation /assumption /To-do
+669          * Check for the existence of a specified variable.
+670            Use SYSFUNC to execute OPEN, VARNUM, and CLOSE functions.
+671
+672        II. ===== Inputs: ===== path /dataset /parameter /note
+673          * ds: Dataset name, required.
+674          * var: Variable name, required.
+675
+676            %if %var_exist(&data,NAME)
+677              %then %put input data set contains variable NAME;
+678
+679        III. ===== Outputs: ===== path /dataset,file,value,print,log /note
+680          * The macro calls resolves to 0 when either the data set does not exist
+681            or the variable is not in the specified data set.
+682
+683        IV. ===== History: ===== yyyy-mm-dd, v#.##, Author Name, Description
+684          * Adapted from internet, unknown author...
+685
+686        */
+687
+688        %macro var_exist(ds, var);
+689
+690        	%local dsid rc ;
+691        	%let dsid = %sysfunc(open(&ds));
+692
+693        	%if (&dsid) %then %do;
+694                %if %sysfunc(varnum(&dsid,&var)) %then 1;
+695                %else 0 ;
+696                %let rc = %sysfunc(close(&dsid));
+697        	%end;
+698        	%else 0;
+699
+700        %mend var_exist;
+701
+702
+703
+704
+705
+706
+707
+708
+709
+710        /*~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+711            MACRO _5_  %ds_del
+712         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~*/
+713
+714
+715        /*
+716        I. ===== Purposes: ===== function /limitation /assumption /To-do
+717          * Control what datasets of a specific SAS library to be deleted or kept.
+718
+719        II. ===== Inputs: ===== path /dataset /parameter /note
+720          * libnm: target SAS dataset library name.
+721          * kill: Option to delete all temporary datasets. 1 - delete all temp
+722                  datasets, 0 - not delete all dataset, Default is 0.
+723          * savedsn: Name of dataset or list of datasets to be saved, separated
+724                  by space(blank) only.
+725          * deldsn:	Name of dataset or list of datasets to be deleted.
+726          * delim: Delimeter, default is blank, could be any special character
+727                  except ','.
+728          --------------------------------------------------
+729            Typical calls: 				Explanation:
+730
+731            %ds_del(kill=1); 			1) Delete all temporary datasets.
+732            %ds_del(savedsn=pop); 		2) Save only pop dataset. Delete all
+733                          other temp datassets.
+734            %ds_del(savedsn=pop baseline dummy); 3) Save datasets pop, baseline, and
+735                          dummy. Delete all other temp
+736                          datasets.
+737            %ds_del(deldsn=test); 		4) Delete only test dataset. Save
+738                          all other temp datasets.
+739            %ds_del(deldsn=test check baseline
+740             change); 					5) Delete datasets test, check,
+741                          baseline, and change. Save
+742                          other datasets.
+743            %ds_del(deldsn=test/check/baseline/change,
+744             delim=/); 					6) Delete datasets test, check,
+745                          baseline, and change and list
+746                          them using delimeter '/'.
+747          --------------------------------------------------
+748
+749        III. ===== Outputs: ===== path /dataset,file,value,print,log /note
+750          Note: This macro should be called at the beginning of each program.
+751          '%*' is a comment
+752
+753        IV. ===== History: ===== yyyy-mm-dd, v#.##, Author Name, Description
+754          * Adapted from internet, unknown author...
+755
+756        */
+757
+758
+759        %macro ds_del(libnm =work,
+760        		  kill =0,
+761        		  savedsn =,
+762        		  deldsn =,
+763        		  delim =%str( )
+764        		  );
+765        	%local libnm kill savedsn deldsn delim dsid rc ;
+766        	%PUT MYNOTE: Now executing macro %upcase(&sysmacroname) for library "&libnm.";
+767
+768        	%if &kill=1 and %str(&savedsn)=%str() and %str(&deldsn)=%str() and
+769        	%str(&delim)=%str() %then %do;
+770                proc datasets library=&libnm. mt=data kill nolist;
+771                run;quit;
+772        	%end;
+773
+774        	%else %if &kill=0 and %str(&savedsn) ne %str() and %str(&deldsn)=%str() %then
+775        	%do;
+776                proc datasets library=&libnm. mt=data nolist;
+777                    save &savedsn;
+778                run;quit;
+779        	%end;
+780
+781        	%else %if &kill=0 and %str(&savedsn)=%str() and %str(&deldsn) ne %str() %then
+782        	%do;
+783        		%local dsn dsnexist i;
+784        		%let i=1;
+785        		%let dsn=%qscan(&deldsn, &i, &delim);
+786
+787        		%do %while(&dsn ne %str());
+788                    %let i=%eval(&i + 1);
+789                    %let dsnexist=%sysfunc(exist(&libnm..&dsn));
+790
+791                    %if &dsnexist=1 %then %do;
+792                    %* release dataset &dsnexist;
+793                    %let rc=%sysfunc(close(&dsnexist));
+794                    proc datasets library=&libnm. mt=data nolist;
+795                        delete &dsn;
+796                    run;quit;
+797                    %end;
+798
+799                    %else %do;
+800                        %put MYNOTE: Dataset %upcase(&dsn) does not exist.;
+801                    %end;
+802
+803                    %let dsn=%qscan(&deldsn, &i, &delim);
+804        		%end;
+805        	%end;
+806
+807        	%else %do;
+808        		%if &kill=1 and %str(&savedsn) ne %str() %then %do;
+809                  %put MYNOTE: All temporary datasets will be deleted. If you want to save
+810                  the listed dataset(s), please ignore parameter KILL.;
+811                  %goto endmac;
+812        		%end;
+813
+814        		%if &kill=1 and %str(&deldsn) ne %str() %then %do;
+815                  %put MYNOTE: All temporary datasets will be deleted. If you want to delete
+816                  the listed dataset(s), please ignore parameter KILL.;
+817                  %goto endmac;
+818                %end;
+819
+820        		%if %str(&savedsn) ne %str() and %str(&deldsn) ne %str() %then %do;
+821                  %put MYNOTE: Only listed dataset(s) will be saved. Please specify only
+822                  one parameter, either savedsn= or deldsn=.;
+823                  %goto endmac;
+824        		%end;
+825        	%end;
+826
+827        	%endmac:
+828        %mend ds_del;
+829
+830
+831
+832
+833
+834
+835
+836
+837
+838        /*~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+839            MACRO _###_  XXX-KeyWords ------- Template ---------
+840         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~*/
+841
+842
+843        /*************************
+844
+845        I. ===== Purposes: ===== function /limitation /assumption /To-do
+846          * XXX
+847            - XXX
+848              + XXX
+849
+850        II. ===== Inputs: ===== path /dataset /parameter /note
+851          * XXX
+852
+853        III. ===== Outputs: ===== path /dataset,file,value,print,log /note
+854          * XXX
+855
+856        IV. ===== History: ===== yyyy-mm-dd, v#.##, author name, change description
+857        	* 202#-10-20, v0.01, Author XXX: new build + test performance
+858
+859        *************************/
+860
+861
+862
+863
+864
+865
+866
+867
+868
+869        /*~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+870            END OF PROGRAM - Create SAS Data Dictionary for one or more datasets.
+871         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~*/
+872
+873
+874
+875
+876
+877
+878
+879
+880
+881        /* caller: exercises %ds_sum_miss_uniq and %var_exist on a small mock table */
+882        data work.demo;
+883          input id grp $ score visit_dt :date9.;
+884          format visit_dt date9.;
+885          datalines;
+893        ;
+894        run;
+NOTE: DATA WORK.DEMO
+
+NOTE: Processing inline DATALINES (7 lines)
+
+NOTE: The data set WORK.DEMO has 7 observations and 4 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+895
+896        %ds_sum_miss_uniq(work.demo, demo_summary);
+MYNOTE: Now executing macro DS_DEL for library "work"
+MYNOTE: Dataset DEMO_SUMMARY	M_VARLST does not exist.
+MYNOTE: Dataset M_STAT_0 does not exist.
+MYNOTE: Dataset M_STAT_1 does not exist.
+MYNOTE: Dataset M_STAT_2 does not exist.
+MYNOTE: Dataset M_STAT_3 does not exist.
+MYNOTE: Dataset M_STAT_4 does not exist.
+MYNOTE: Dataset M_STAT_5 does not exist.
+MYNOTE: Dataset M_STAT_SUM does not exist.
+WARNING: The IBUFSIZE system option does not apply to Jenner and has no effect.
+NOTE: PROC CONTENTS data=WORK.DEMO
+
+NOTE: The data set WORK.M_VARLST has 4 observations and 6 variables.
+NOTE: PROC SORT data=WORK.M_VARLST
+
+NOTE: There were 4 observations read from the data set WORK.M_VARLST.
+NOTE: The data set WORK.M_VARLST has 4 observations and 6 variables.
+NOTE: PROC SORT statement used.
+NOTE: PROC SQL 
+
+NOTE: PROC SQL statement used.
+NOTE: DATA WORK.DEMO_SUMMARY
+
+NOTE: Variable VARNUM is uninitialized.
+NOTE: Variable VARTYPE is uninitialized.
+NOTE: Variable length is uninitialized.
+NOTE: Variable format is uninitialized.
+NOTE: Variable LABEL is uninitialized.
+NOTE: Variable Missing_count is uninitialized.
+NOTE: Variable Missing_percent is uninitialized.
+NOTE: Variable notNull_count is uninitialized.
+NOTE: Variable notNull_percent is uninitialized.
+NOTE: Variable notNull_unique is uninitialized.
+
+NOTE: The data set WORK.DEMO_SUMMARY has 2 observations and 11 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC SQL 
+
+NOTE: Table WORK.M_STAT_1 created, with 1 rows and 5 columns.
+NOTE: PROC SQL statement used.
+NOTE: PROC SQL 
+
+NOTE: Table WORK.M_STAT_2 created, with 1 rows and 5 columns.
+NOTE: PROC SQL statement used.
+NOTE: PROC SQL 
+
+NOTE: Table WORK.M_STAT_3 created, with 1 rows and 5 columns.
+NOTE: PROC SQL statement used.
+NOTE: PROC SQL 
+
+NOTE: Table WORK.M_STAT_4 created, with 1 rows and 5 columns.
+NOTE: PROC SQL statement used.
+NOTE: PROC SQL 
+
+NOTE: Table WORK.M_STAT_5 created, with 1 rows and 5 columns.
+NOTE: PROC SQL statement used.
+NOTE: DATA WORK.M_STAT_0
+
+
+NOTE: There were 1 observations read from the data set WORK.M_STAT_1.
+NOTE: There were 1 observations read from the data set WORK.M_STAT_2.
+NOTE: There were 1 observations read from the data set WORK.M_STAT_3.
+NOTE: There were 1 observations read from the data set WORK.M_STAT_4.
+NOTE: There were 1 observations read from the data set WORK.M_STAT_5.
+NOTE: The data set WORK.M_STAT_0 has 5 observations and 5 variables.
+NOTE: DATA elapsed:
+  wall  0.01 seconds
+  cpu   0.01 seconds
+NOTE: PROC TRANSPOSE data=WORK.M_STAT_0
+
+NOTE: The data set WORK.M_STAT_SUM has 4 observations and 6 variables.
+NOTE: PROC SORT data=WORK.M_STAT_SUM
+
+NOTE: There were 4 observations read from the data set WORK.M_STAT_SUM.
+NOTE: The data set WORK.M_STAT_SUM has 4 observations and 6 variables.
+NOTE: PROC SORT statement used.
+NOTE: PROC SORT data=WORK.M_VARLST
+
+NOTE: There were 4 observations read from the data set WORK.M_VARLST.
+NOTE: The data set WORK.M_VARLST has 4 observations and 6 variables.
+NOTE: PROC SORT statement used.
+NOTE: DATA WORK.M_STAT_SUM
+
+WARNING: Multiple lengths were specified for the BY variable var_name by input data sets. This may cause unexpected results.
+
+NOTE: There were 4 observations read from the data set WORK.M_STAT_SUM.
+NOTE: There were 4 observations read from the data set WORK.M_VARLST.
+NOTE: The data set WORK.M_STAT_SUM has 4 observations and 11 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC SORT data=WORK.M_STAT_SUM
+
+NOTE: There were 4 observations read from the data set WORK.M_STAT_SUM.
+NOTE: The data set WORK.M_STAT_SUM has 4 observations and 11 variables.
+NOTE: PROC SORT statement used.
+NOTE: DATA WORK.DEMO_SUMMARY
+
+WARNING: Multiple lengths were specified for the variable FORMAT by input data set(s). This can cause truncation of data.
+
+NOTE: There were 2 observations read from the data set WORK.DEMO_SUMMARY.
+NOTE: There were 4 observations read from the data set WORK.M_STAT_SUM.
+NOTE: The data set WORK.DEMO_SUMMARY has 6 observations and 11 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+WARNING: The IBUFSIZE system option does not apply to Jenner and has no effect.
+897        proc print data=demo_summary noobs; run;
+NOTE: PROC PRINT data=WORK.DEMO_SUMMARY
+
+NOTE: PROC PRINT completed: 6 observations printed, 11 variables
+
+NOTE: There were 6 observations read from the data set WORK.DEMO_SUMMARY.
+NOTE: PROC PRINT elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+898
+899        %put VAR_EXIST score=%var_exist(work.demo,score) nosuch=%var_exist(work.demo,nosuch);
+VAR_EXIST score=1 nosuch=0

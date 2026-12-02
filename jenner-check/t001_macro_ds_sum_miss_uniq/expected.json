@@ -1,0 +1,18 @@
+{
+  "_captured_at": "2026-12-02T17:12:41.835591Z",
+  "_captured_run_id": "r_c217c6af7e994217bad9f39fe9ae869b",
+  "status": "ok",
+  "exit_code": 1,
+  "log_contains": [
+    "NOTE: The data set WORK.DEMO_SUMMARY has 6 observations and 11 variables.",
+    "NOTE: PROC PRINT completed: 6 observations printed, 11 variables",
+    "VAR_EXIST score=1 nosuch=0"
+  ],
+  "log_does_not_contain": [
+    "ERROR:",
+    "[JENNER-ERROR"
+  ],
+  "diagnostics": {
+    "parse_warnings": []
+  }
+}

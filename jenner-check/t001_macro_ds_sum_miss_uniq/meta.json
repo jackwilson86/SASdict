@@ -1,0 +1,7 @@
+{
+  "bundle": "t001_macro_ds_sum_miss_uniq",
+  "source_file": "Macro_CreateDataDictionary.sas",
+  "source_blob_sha": "a9bdf478add38787f17c1316f84b4b45b22c10f6",
+  "source_commit": "5a52dc09d4ff898d8052f5f76536ffe7432d0a51",
+  "notes": "Their five macros unchanged, plus a caller running %ds_sum_miss_uniq and %var_exist on a 7-row mock table."
+}
